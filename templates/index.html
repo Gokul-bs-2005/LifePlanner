@@ -1,0 +1,535 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="app-shell">
+  <!-- Left Sidebar -->
+  <aside id="leftSidebar" class="left-sidebar">
+    <div class="sidebar-header">
+      <div class="d-flex align-items-center gap-2">
+        <div class="brand-badge" style="width:34px;height:34px;font-size:1rem;border-radius:10px;">
+          <i class="fa-solid fa-compass"></i>
+        </div>
+        <div>
+          <div class="fw-bold lh-1">LifePilot AI</div>
+          <small class="text-muted" style="font-size:0.72rem;">Autonomous Life Agent</small>
+        </div>
+      </div>
+      <button class="btn btn-sm btn-outline-secondary d-lg-none" onclick="toggleSidebar()"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+
+    <div class="p-2">
+      <button class="btn btn-primary w-100 btn-sm fw-semibold rounded-3 py-2" onclick="createNewChat()">
+        <i class="fa-solid fa-plus me-1"></i> New Chat
+      </button>
+    </div>
+
+    <div class="nav-scroll">
+      <div class="text-uppercase text-muted fw-semibold px-2 mb-1" style="font-size:0.7rem;">Workspace</div>
+      <button class="nav-item-btn active" data-view="chat" onclick="switchView('chat', this)"><i class="fa-solid fa-robot text-primary"></i> AI Assistant</button>
+      <button class="nav-item-btn" data-view="planner" onclick="switchView('planner', this)"><i class="fa-solid fa-table-list text-info"></i> My Daily Timetable</button>
+      <button class="nav-item-btn" data-view="tasks" onclick="switchView('tasks', this)"><i class="fa-solid fa-list-check text-success"></i> Tasks</button>
+      <button class="nav-item-btn" data-view="calendar" onclick="switchView('calendar', this)"><i class="fa-solid fa-calendar-days text-warning"></i> Calendar</button>
+      <button class="nav-item-btn" data-view="goals" onclick="switchView('goals', this)"><i class="fa-solid fa-bullseye text-danger"></i> Goals</button>
+      <button class="nav-item-btn" data-view="habits" onclick="switchView('habits', this)"><i class="fa-solid fa-fire text-orange"></i> Habits</button>
+      <button class="nav-item-btn" data-view="finance" onclick="switchView('finance', this)"><i class="fa-solid fa-wallet text-teal"></i> Finance</button>
+      <button class="nav-item-btn" data-view="insights" onclick="switchView('insights', this)"><i class="fa-solid fa-chart-line text-primary"></i> Life Insights</button>
+      <button class="nav-item-btn" data-view="profile" onclick="switchView('profile', this)"><i class="fa-solid fa-user-gear text-secondary"></i> My Profile</button>
+      <button class="nav-item-btn" data-view="settings" onclick="switchView('settings', this)"><i class="fa-solid fa-sliders text-secondary"></i> Settings</button>
+
+      <div class="text-uppercase text-muted fw-semibold px-2 mt-3 mb-1" style="font-size:0.7rem;">Previous Conversations</div>
+      <div id="conversationList"></div>
+    </div>
+
+    <div class="p-2 border-top d-flex align-items-center justify-content-between" style="border-color:var(--border-color)!important;">
+      <div class="small text-truncate">
+        <i class="fa-solid fa-circle-user me-1 text-primary"></i><strong>{{ user.full_name }}</strong>
+      </div>
+      <a href="{{ url_for('auth.logout') }}" class="btn btn-sm btn-outline-danger py-0 px-2" title="Logout"><i class="fa-solid fa-right-from-bracket"></i></a>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="main-workspace">
+    <header class="topbar">
+      <div class="topbar-leading d-flex align-items-center gap-2">
+        <button class="btn btn-sm btn-outline-secondary" onclick="toggleSidebar()" title="Toggle Sidebar"><i class="fa-solid fa-bars"></i></button>
+        <span id="activeViewTitle" class="fw-semibold topbar-title">AI Assistant</span>
+        <span id="llmStatusBadge" class="badge topbar-status {{ 'bg-success' if llm_configured else 'bg-secondary' }} d-none d-xxl-inline-block" style="font-size:0.7rem;">
+          {{ 'LLM Connected' if llm_configured else 'Rule-Based Engine (Set LLM_API_KEY in .env)' }}
+        </span>
+      </div>
+
+      <div class="topbar-actions d-flex align-items-center gap-2">
+        <button class="btn btn-sm btn-outline-primary fw-semibold topbar-whatnow" onclick="triggerWhatNow()" title="What Should I Do Now?">
+          <i class="fa-solid fa-bolt me-1"></i><span class="d-none d-xxl-inline">What Should I Do Now?</span>
+        </button>
+        <button id="emergencyBtn" class="btn btn-sm {{ 'btn-danger' if prefs.emergency_mode else 'btn-outline-danger' }}" onclick="toggleEmergencyMode()" title="Emergency Schedule Mode">
+          <i class="fa-solid fa-shield-halved"></i><span class="d-none d-xxl-inline ms-1">Emergency</span>
+        </button>
+        <select id="globalLangSelect" class="form-select form-select-sm topbar-language" style="width:auto;" aria-label="Language" onchange="changeLanguage(this.value)">
+          {% for code, info in languages.items() %}
+          <option value="{{ code }}" {{ 'selected' if prefs.preferred_language == code else '' }}>{{ info.name }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn-sm btn-outline-secondary position-relative" onclick="openNotifications()" title="Notifications">
+          <i class="fa-solid fa-bell"></i>
+          <span id="notifBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none" style="font-size:0.6rem;">0</span>
+        </button>
+        <button class="btn btn-sm btn-outline-secondary" onclick="toggleRightPanel()" title="Toggle Context Panel"><i class="fa-solid fa-table-columns"></i></button>
+      </div>
+    </header>
+
+    <div class="view-container">
+      <!-- 1. AI ASSISTANT VIEW -->
+      <section id="view-chat" class="app-view chat-container">
+        <div id="dailyBriefingCard" class="surface-card mb-3">
+          <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+            <div>
+              <h5 id="briefingGreeting" class="fw-bold mb-1">Welcome back!</h5>
+              <p id="briefingFocus" class="text-muted small mb-0">One small win can change the whole mood of your day.</p>
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-sm btn-outline-secondary" onclick="clearCurrentChat()"><i class="fa-solid fa-broom me-1"></i>Clear</button>
+              <button class="btn btn-sm btn-outline-primary" onclick="regenerateLastReply()"><i class="fa-solid fa-rotate-right me-1"></i>Regenerate</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="chatMessages" class="chat-messages"></div>
+
+        <div class="mb-2 d-flex flex-wrap gap-1" id="suggestedPrompts">
+          <button class="prompt-chip" onclick="usePrompt('Plan my day.')">Plan my day</button>
+          <button class="prompt-chip" onclick="usePrompt('I am feeling overwhelmed by my responsibilities.')">I feel overwhelmed</button>
+          <button class="prompt-chip" onclick="usePrompt('What if I wake up two hours late tomorrow?')">What if I wake up late?</button>
+          <button class="prompt-chip" onclick="usePrompt('Naanu ivattu college ge hogbeku, evening assignments complete madbeku.')">Kannada/English example</button>
+          <button class="prompt-chip" onclick="usePrompt('Remind me to submit my assignment tomorrow at 8 AM.')">Set 8 AM reminder</button>
+          <button class="prompt-chip" onclick="usePrompt('I spent too much money on food this month.')">Analyze food spending</button>
+        </div>
+
+        <div class="chat-input-box">
+          <input id="chatInput" class="chat-textarea" type="text" placeholder="" aria-label="Message" onkeydown="handleChatKey(event)" />
+          <div class="d-flex justify-content-between align-items-center mt-2">
+            <div class="d-flex align-items-center gap-2">
+              <button id="micBtn" class="mic-btn btn btn-sm btn-outline-secondary rounded-circle" onclick="toggleVoiceInput()" title="Voice Input" aria-label="Start voice input" aria-pressed="false"><i class="fa-solid fa-microphone"></i></button>
+              <span id="micWave" class="mic-wave d-none" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+              <button id="stopSpeechBtn" class="btn btn-sm btn-outline-secondary rounded-circle d-none" onclick="stopSpeaking()" title="Stop Speaking"><i class="fa-solid fa-volume-xmark"></i></button>
+              <label class="btn btn-sm btn-outline-secondary rounded-circle mb-0" title="Upload PDF/DOCX/TXT/Image">
+                <i class="fa-solid fa-paperclip"></i>
+                <input type="file" id="chatFileInput" class="d-none" accept=".pdf,.txt,.docx,.png,.jpg,.jpeg" onchange="uploadDocumentFromChat(this)" />
+              </label>
+              <span id="voiceStatus" class="voice-status small text-muted" role="status" aria-live="polite"></span>
+            </div>
+            <button id="sendChatBtn" class="btn btn-primary btn-sm px-3 rounded-pill fw-semibold" onclick="sendChatMessage()">
+              <i class="fa-solid fa-paper-plane me-1"></i>Send
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. DAILY PLANNER VIEW -->
+      <section id="view-planner" class="app-view d-none">
+        <div class="surface-card mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <h5 class="fw-bold mb-0"><i class="fa-solid fa-table-list me-2 text-primary"></i>My Daily Timetable</h5>
+            <small class="text-muted">Build your day your way. Add, edit, rearrange, and update activities.</small>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <input type="date" id="plannerDate" class="form-control form-control-sm" style="width:auto;" onchange="loadDailyPlan()" />
+            <button class="btn btn-sm btn-outline-primary" onclick="goToToday()">Today</button>
+          </div>
+        </div>
+
+        <div class="surface-card mb-3">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead>
+                <tr><th>Time</th><th>Activity</th><th>Category</th><th>Priority</th><th>Status</th><th>Customize</th></tr>
+              </thead>
+              <tbody id="plannerTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="surface-card">
+          <h6 class="fw-bold mb-2"><i class="fa-solid fa-circle-plus me-2 text-success"></i>Add an activity</h6>
+          <div class="row g-2">
+            <div class="col-md-2"><input id="newActTitle" class="form-control form-control-sm" placeholder="Activity title" /></div>
+            <div class="col-md-2"><input id="newActStart" type="time" class="form-control form-control-sm" value="16:00" /></div>
+            <div class="col-md-2"><input id="newActEnd" type="time" class="form-control form-control-sm" value="17:00" /></div>
+            <div class="col-md-2"><input id="newActCategory" class="form-control form-control-sm" placeholder="Category" value="Personal" /></div>
+            <div class="col-md-2">
+              <select id="newActPriority" class="form-select form-select-sm">
+                <option>High</option><option selected>Medium</option><option>Low</option>
+              </select>
+            </div>
+            <div class="col-md-2"><button class="btn btn-sm btn-success w-100" onclick="addManualActivity()">Add</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. TASKS VIEW -->
+      <section id="view-tasks" class="app-view d-none">
+        <div class="surface-card mb-3">
+          <h5 class="fw-bold mb-3"><i class="fa-solid fa-list-check me-2 text-success"></i>Smart Task Manager</h5>
+          <div class="row g-2">
+            <div class="col-md-4"><input id="taskTitle" class="form-control form-control-sm" placeholder="New task title..." /></div>
+            <div class="col-md-2">
+              <select id="taskCategory" class="form-select form-select-sm">
+                <option>Study</option><option>Work</option><option>Personal</option><option>Health</option><option>Finance</option><option>Household</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <select id="taskPriority" class="form-select form-select-sm">
+                <option>Critical</option><option>High</option><option selected>Medium</option><option>Low</option>
+              </select>
+            </div>
+            <div class="col-md-2"><input id="taskDue" type="datetime-local" class="form-control form-control-sm" /></div>
+            <div class="col-md-1"><input id="taskMins" type="number" class="form-control form-control-sm" value="45" min="5" title="Minutes" /></div>
+            <div class="col-md-1"><button class="btn btn-sm btn-primary w-100" onclick="createTaskUI()">Add</button></div>
+          </div>
+        </div>
+        <div id="tasksContainer"></div>
+      </section>
+
+      <!-- 4. CALENDAR VIEW -->
+      <section id="view-calendar" class="app-view d-none">
+        <div class="surface-card mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <h5 class="fw-bold mb-0"><i class="fa-solid fa-calendar-days me-2 text-warning"></i>Smart Calendar & Reminders</h5>
+            <div class="btn-group btn-group-sm">
+              <button class="btn btn-outline-primary active" onclick="setCalendarView('daily', this)">Daily</button>
+              <button class="btn btn-outline-primary" onclick="setCalendarView('weekly', this)">Weekly</button>
+              <button class="btn btn-outline-primary" onclick="setCalendarView('monthly', this)">Monthly</button>
+            </div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-md-3"><input id="evTitle" class="form-control form-control-sm" placeholder="Event / Meeting title" /></div>
+            <div class="col-md-2">
+              <select id="evType" class="form-select form-select-sm">
+                <option>Meeting</option><option>Appointment</option><option>Deadline</option><option>Personal</option><option>Event</option>
+              </select>
+            </div>
+            <div class="col-md-3"><input id="evStart" type="datetime-local" class="form-control form-control-sm" /></div>
+            <div class="col-md-3"><input id="evEnd" type="datetime-local" class="form-control form-control-sm" /></div>
+            <div class="col-md-1"><button class="btn btn-sm btn-primary w-100" onclick="createEventUI()">Add</button></div>
+          </div>
+          <div id="calendarConflictAlert" class="alert alert-warning small d-none mt-2"></div>
+        </div>
+        <div class="row g-3">
+          <div class="col-lg-8"><div class="surface-card" id="calendarEventsList"></div></div>
+          <div class="col-lg-4"><div class="surface-card" id="remindersList"></div></div>
+        </div>
+      </section>
+
+      <!-- 5. GOALS VIEW -->
+      <section id="view-goals" class="app-view d-none">
+        <div class="surface-card mb-3">
+          <h5 class="fw-bold mb-3"><i class="fa-solid fa-bullseye me-2 text-danger"></i>Personal Goals</h5>
+          <div class="row g-2">
+            <div class="col-md-5"><input id="goalTitle" class="form-control form-control-sm" placeholder="e.g., Learn Python, Save Money..." /></div>
+            <div class="col-md-2">
+              <select id="goalHorizon" class="form-select form-select-sm">
+                <option>Daily</option><option>Weekly</option><option selected>Monthly</option><option>Long-Term</option>
+              </select>
+            </div>
+            <div class="col-md-3"><input id="goalTargetDate" type="date" class="form-control form-control-sm" /></div>
+            <div class="col-md-2"><button class="btn btn-sm btn-primary w-100" onclick="createGoalUI()">Add Goal</button></div>
+          </div>
+        </div>
+        <div id="goalsList" class="row g-3"></div>
+      </section>
+
+      <!-- 6. HABITS VIEW -->
+      <section id="view-habits" class="app-view d-none">
+        <div class="surface-card mb-3">
+          <h5 class="fw-bold mb-3"><i class="fa-solid fa-fire me-2 text-warning"></i>Habit Tracker</h5>
+          <div class="row g-2">
+            <div class="col-md-5"><input id="habitName" class="form-control form-control-sm" placeholder="Habit name (e.g., Morning Exercise)" /></div>
+            <div class="col-md-3"><input id="habitTime" type="time" class="form-control form-control-sm" value="07:00" /></div>
+            <div class="col-md-2"><input id="habitMins" type="number" class="form-control form-control-sm" value="30" /></div>
+            <div class="col-md-2"><button class="btn btn-sm btn-primary w-100" onclick="createHabitUI()">Add Habit</button></div>
+          </div>
+        </div>
+        <div id="habitsList" class="row g-3"></div>
+      </section>
+
+      <!-- 7. FINANCE VIEW -->
+      <section id="view-finance" class="app-view d-none">
+        <div class="row g-3 mb-3">
+          <div class="col-md-4"><div class="surface-card"><small class="text-muted">Monthly Income</small><h4 id="finIncome" class="fw-bold text-success mb-0">0</h4></div></div>
+          <div class="col-md-4"><div class="surface-card"><small class="text-muted">Monthly Expenses</small><h4 id="finExpense" class="fw-bold text-danger mb-0">0</h4></div></div>
+          <div class="col-md-4"><div class="surface-card"><small class="text-muted">Net Savings</small><h4 id="finSavings" class="fw-bold text-primary mb-0">0</h4></div></div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-lg-6">
+            <div class="surface-card">
+              <h6 class="fw-bold">Record Expense / Income</h6>
+              <div class="row g-2 mb-2">
+                <div class="col-5"><input id="expTitle" class="form-control form-control-sm" placeholder="Expense title" /></div>
+                <div class="col-3">
+                  <select id="expCat" class="form-select form-select-sm">
+                    <option>Food</option><option>Transport</option><option>Bills</option><option>Education</option><option>Health</option><option>Shopping</option><option>General</option>
+                  </select>
+                </div>
+                <div class="col-2"><input id="expAmt" type="number" class="form-control form-control-sm" placeholder="Amt" /></div>
+                <div class="col-2"><button class="btn btn-sm btn-danger w-100" onclick="addExpenseUI()">+Exp</button></div>
+              </div>
+              <div class="row g-2">
+                <div class="col-7"><input id="incSource" class="form-control form-control-sm" placeholder="Income source (Salary, Freelance...)" /></div>
+                <div class="col-3"><input id="incAmt" type="number" class="form-control form-control-sm" placeholder="Amt" /></div>
+                <div class="col-2"><button class="btn btn-sm btn-success w-100" onclick="addIncomeUI()">+Inc</button></div>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-6"><div class="surface-card"><canvas id="financeChart" height="140"></canvas></div></div>
+        </div>
+        <div id="financeDetails" class="surface-card"></div>
+      </section>
+
+      <!-- 8. LIFE INSIGHTS VIEW -->
+      <section id="view-insights" class="app-view d-none">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h5 class="fw-bold mb-0"><i class="fa-solid fa-chart-line me-2 text-primary"></i>AI Life Insights & Weekly Review</h5>
+          <button class="btn btn-sm btn-primary" onclick="generateWeeklyReviewUI()">Generate Weekly Life Review</button>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-lg-6"><div class="surface-card"><h6 class="fw-bold">7-Day Productivity</h6><canvas id="productivityChart" height="170"></canvas></div></div>
+          <div class="col-lg-6"><div class="surface-card"><h6 class="fw-bold">Time Distribution (Minutes)</h6><canvas id="timeDistChart" height="170"></canvas></div></div>
+        </div>
+        <div id="insightsRecommendations" class="surface-card mb-3"></div>
+        <div id="weeklyReviewCard" class="surface-card"></div>
+      </section>
+
+      <!-- 9. PROFILE & MEMORY VIEW -->
+      <section id="view-profile" class="app-view d-none">
+        <div class="row g-3">
+          <div class="col-lg-6">
+            <div class="surface-card">
+              <h5 class="fw-bold mb-3">Life Situation Modes & Profile</h5>
+              <div class="mb-2"><label class="form-label small fw-semibold">Full Name</label><input id="profName" class="form-control form-control-sm" value="{{ user.full_name }}" /></div>
+              <div class="mb-2"><label class="form-label small fw-semibold">Occupation</label><input id="profOcc" class="form-control form-control-sm" value="{{ prefs.occupation }}" /></div>
+              <div class="mb-3">
+                <label class="form-label small fw-semibold">Active Life Modes (Combine multiple)</label>
+                <div class="d-flex flex-wrap gap-2" id="lifeModesChecks">
+                  {% for m in ['Student', 'Employee', 'Homemaker', 'Freelancer', 'Job Seeker', 'Personal'] %}
+                  <label class="form-check-label border rounded px-2 py-1 small">
+                    <input type="checkbox" class="form-check-input me-1 life-mode-cb" value="{{ m }}" {{ 'checked' if m in (prefs.life_modes or []) else '' }} /> {{ m }}
+                  </label>
+                  {% endfor %}
+                </div>
+              </div>
+              <button class="btn btn-sm btn-primary" onclick="saveProfileUI()">Save Profile</button>
+            </div>
+          </div>
+          <div class="col-lg-6">
+            <div class="surface-card">
+              <h5 class="fw-bold mb-2">Personal Knowledge Memory</h5>
+              <p class="text-muted small">View, add, or delete information LifePilot AI remembers about you.</p>
+              <div class="input-group input-group-sm mb-2">
+                <input id="memKey" class="form-control" placeholder="Key (e.g., exam_month)" />
+                <input id="memVal" class="form-control" placeholder="Value" />
+                <button class="btn btn-outline-primary" onclick="addMemoryUI()">Save</button>
+              </div>
+              <div id="memoriesList"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10. SETTINGS VIEW -->
+      <section id="view-settings" class="app-view d-none">
+        <div class="surface-card" style="max-width:680px;">
+          <h5 class="fw-bold mb-3">Schedule, Appearance & Voice</h5>
+          <div class="row g-3">
+            <div class="col-6"><label class="form-label small fw-semibold">Wake Time</label><input id="setWake" type="time" class="form-control form-control-sm" value="{{ prefs.wake_time }}" /></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Sleep Time</label><input id="setSleep" type="time" class="form-control form-control-sm" value="{{ prefs.sleep_time }}" /></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Work/College Start</label><input id="setWorkStart" type="time" class="form-control form-control-sm" value="{{ prefs.work_start }}" /></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Work/College End</label><input id="setWorkEnd" type="time" class="form-control form-control-sm" value="{{ prefs.work_end }}" /></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Daily Travel (mins)</label><input id="setTravel" type="number" class="form-control form-control-sm" value="{{ prefs.daily_travel_minutes }}" /></div>
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Current Energy Level</label>
+              <select id="setEnergy" class="form-select form-select-sm">
+                <option value="high" {{ 'selected' if prefs.energy_level=='high' else '' }}>High</option>
+                <option value="medium" {{ 'selected' if prefs.energy_level=='medium' else '' }}>Medium</option>
+                <option value="low" {{ 'selected' if prefs.energy_level=='low' else '' }}>Low</option>
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-check-label small">
+                <input id="setAutoSpeak" type="checkbox" class="form-check-input me-1" {{ 'checked' if prefs.auto_speak else '' }} /> Automatically read AI responses aloud
+              </label>
+            </div>
+            <div class="col-12"><hr class="my-1" /><h6 class="fw-bold mb-0">Appearance & contrast</h6></div>
+            <div class="col-md-6">
+              <label for="accentPalette" class="form-label small fw-semibold">Colour theme</label>
+              <select id="accentPalette" class="form-select form-select-sm" onchange="updateAppearancePreview()">
+                <option value="blue">Ocean blue</option>
+                <option value="violet">Violet</option>
+                <option value="teal">Teal</option>
+                <option value="rose">Rose</option>
+                <option value="amber">Amber</option>
+                <option value="custom">Custom colour</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label for="customAccentColor" class="form-label small fw-semibold">Custom accent colour</label>
+              <input id="customAccentColor" type="color" class="form-control form-control-color w-100" value="#2563eb" onchange="selectCustomAccent()" />
+            </div>
+            <div class="col-md-6">
+              <label for="contrastMode" class="form-label small fw-semibold">Text contrast</label>
+              <select id="contrastMode" class="form-select form-select-sm" onchange="updateAppearancePreview()">
+                <option value="standard">Standard</option>
+                <option value="high">High contrast</option>
+              </select>
+            </div>
+            <div class="col-12"><hr class="my-1" /><h6 class="fw-bold mb-0">Assistant voice</h6></div>
+            <div class="col-md-8">
+              <label for="assistantVoice" class="form-label small fw-semibold">Choose a voice on this device</label>
+              <select id="assistantVoice" class="form-select form-select-sm" onchange="saveAssistantVoice()">
+                <option value="">Loading available voices…</option>
+              </select>
+              <small id="voiceAvailability" class="text-muted" role="status">Voices depend on your browser and device.</small>
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+              <button id="voicePreviewBtn" type="button" class="btn btn-sm btn-outline-primary w-100" onclick="previewAssistantVoice()"><i class="fa-solid fa-volume-high me-1"></i>Preview voice</button>
+            </div>
+          </div>
+          <button class="btn btn-sm btn-primary mt-3" onclick="saveSettingsUI()">Save Settings</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Right Intelligent Context Panel -->
+  <aside id="rightPanel" class="right-panel">
+    <div class="context-panel-heading">
+      <div>
+        <div class="context-eyebrow">YOUR DAY AT A GLANCE</div>
+        <h6 class="fw-bold mb-0"><i class="fa-solid fa-sun context-heading-icon me-2"></i>Today's Context</h6>
+      </div>
+      <button class="btn btn-sm btn-link text-muted p-0 context-close" onclick="toggleRightPanel()" aria-label="Close context panel"><i class="fa-solid fa-angles-right"></i></button>
+    </div>
+    <div id="ctxDate" class="context-date"></div>
+
+    <div class="context-progress-card">
+      <div class="d-flex justify-content-between align-items-center small mb-2"><span class="context-progress-title"><i class="fa-solid fa-chart-simple me-2"></i>Today's Progress</span><span id="ctxProgressLabel" class="context-progress-value">0%</span></div>
+      <div class="progress context-progress-track"><div id="ctxProgressBar" class="progress-bar" style="width:0%"></div></div>
+    </div>
+
+    <section class="context-section is-collapsed">
+      <button type="button" class="context-section-title context-section-toggle" aria-expanded="false" aria-controls="ctxSchedulePanel" onclick="toggleContextSection(this)">
+        <i class="fa-regular fa-clock"></i><span>Current Schedule</span><i class="fa-solid fa-chevron-down context-section-chevron"></i>
+      </button>
+      <div id="ctxSchedulePanel" class="context-section-content" aria-hidden="true">
+        <div class="context-section-content-inner"><div id="ctxSchedule" class="context-items"></div></div>
+      </div>
+    </section>
+
+    <section class="context-section is-collapsed">
+      <button type="button" class="context-section-title context-section-toggle" aria-expanded="false" aria-controls="ctxTasksPanel" onclick="toggleContextSection(this)">
+        <i class="fa-solid fa-list-check"></i><span>Pending Tasks</span><i class="fa-solid fa-chevron-down context-section-chevron"></i>
+      </button>
+      <div id="ctxTasksPanel" class="context-section-content" aria-hidden="true">
+        <div class="context-section-content-inner"><div id="ctxTasks" class="context-items"></div></div>
+      </div>
+    </section>
+
+    <section class="context-section is-collapsed">
+      <button type="button" class="context-section-title context-section-toggle" aria-expanded="false" aria-controls="ctxDeadlinesPanel" onclick="toggleContextSection(this)">
+        <i class="fa-solid fa-hourglass-half"></i><span>Upcoming Deadlines</span><i class="fa-solid fa-chevron-down context-section-chevron"></i>
+      </button>
+      <div id="ctxDeadlinesPanel" class="context-section-content" aria-hidden="true">
+        <div class="context-section-content-inner"><div id="ctxDeadlines" class="context-items"></div></div>
+      </div>
+    </section>
+
+    <section class="context-section is-collapsed">
+      <button type="button" class="context-section-title context-section-toggle" aria-expanded="false" aria-controls="ctxRemindersPanel" onclick="toggleContextSection(this)">
+        <i class="fa-regular fa-bell"></i><span>Important Reminders</span><i class="fa-solid fa-chevron-down context-section-chevron"></i>
+      </button>
+      <div id="ctxRemindersPanel" class="context-section-content" aria-hidden="true">
+        <div class="context-section-content-inner"><div id="ctxReminders" class="context-items"></div></div>
+      </div>
+    </section>
+  </aside>
+</div>
+
+<!-- Edit a timetable activity -->
+<div class="modal fade" id="editActivityModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Customize activity</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div id="editActivityError" class="alert alert-danger py-2 small d-none" role="alert"></div>
+        <div class="mb-3">
+          <label for="editActTitle" class="form-label small fw-semibold">Activity</label>
+          <input id="editActTitle" class="form-control" maxlength="200" required />
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-6"><label for="editActStart" class="form-label small fw-semibold">Start time</label><input id="editActStart" type="time" class="form-control" required /></div>
+          <div class="col-6"><label for="editActEnd" class="form-label small fw-semibold">End time</label><input id="editActEnd" type="time" class="form-control" required /></div>
+        </div>
+        <div class="row g-2">
+          <div class="col-6"><label for="editActCategory" class="form-label small fw-semibold">Category</label><input id="editActCategory" class="form-control" maxlength="50" /></div>
+          <div class="col-6">
+            <label for="editActPriority" class="form-label small fw-semibold">Priority</label>
+            <select id="editActPriority" class="form-select">
+              <option>Critical</option><option>High</option><option>Medium</option><option>Low</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-sm btn-primary" onclick="saveActivityChanges()">Save changes</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Notifications Modal -->
+<div class="modal fade" id="notifModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header"><h6 class="modal-title fw-bold">Notifications</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body" id="notifModalBody"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="urgentAlertModal" tabindex="-1" aria-labelledby="urgentAlertTitle" aria-describedby="urgentAlertDescription">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content urgent-alert-modal">
+      <div class="modal-header">
+        <div>
+          <div class="urgent-alert-kicker"><i class="fa-solid fa-triangle-exclamation me-1"></i>NEEDS YOUR ATTENTION</div>
+          <h5 class="modal-title fw-bold mt-1" id="urgentAlertTitle">Urgent work to review</h5>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p id="urgentAlertDescription" class="text-muted small">These items are overdue, due within 24 hours, or marked Critical.</p>
+        <div id="urgentAlertList" class="urgent-alert-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Dismiss</button>
+        <button type="button" class="btn btn-sm btn-primary" onclick="openUrgentTasks()">Review tasks</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.LIFEPILOT_LANG = "{{ prefs.preferred_language if prefs else 'en' }}";
+  window.LIFEPILOT_AUTO_SPEAK = {{ 'true' if prefs and prefs.auto_speak else 'false' }};
+</script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script src="{{ url_for('static', filename='js/voice.js') }}"></script>
+<script src="{{ url_for('static', filename='js/chat.js') }}"></script>
+<script src="{{ url_for('static', filename='js/planner.js') }}"></script>
+<script src="{{ url_for('static', filename='js/modules.js') }}"></script>
+{% endblock %}

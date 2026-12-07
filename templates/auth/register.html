@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}LifePilot AI | Create Account{% endblock %}
+{% block body %}
+<main class="auth-wrapper auth-visual-wrapper">
+  {% include "auth/_atmosphere.html" %}
+  <div class="auth-card auth-visual-card auth-register-card shadow-sm">
+    <div class="text-center mb-4">
+      <div class="brand-badge mx-auto mb-3"><i class="fa-solid fa-compass"></i></div>
+      <h2 class="fw-bold mb-1">Join LifePilot AI</h2>
+      <p class="text-muted small mb-0">Personalized AI life management for everyone</p>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for cat, msg in messages %}
+          <div class="alert alert-{{ cat }} py-2 small">{{ msg }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <form method="POST" action="{{ url_for('auth.register') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="mb-2">
+        <label class="form-label small fw-semibold">Full Name</label>
+        <input type="text" name="full_name" class="form-control" placeholder="e.g., Priya Nair" required />
+      </div>
+      <div class="row g-2 mb-2">
+        <div class="col-6">
+          <label class="form-label small fw-semibold">Username</label>
+          <input type="text" name="username" class="form-control" placeholder="priya_n" required />
+        </div>
+        <div class="col-6">
+          <label class="form-label small fw-semibold">Role / Occupation</label>
+          <select name="occupation" class="form-select">
+            <option>Student</option>
+            <option>Working Professional</option>
+            <option>Freelancer</option>
+            <option>Business Owner</option>
+            <option>Homemaker</option>
+            <option>Parent</option>
+            <option>Job Seeker</option>
+            <option>Senior Citizen</option>
+          </select>
+        </div>
+      </div>
+      <div class="mb-2">
+        <label class="form-label small fw-semibold">Email</label>
+        <input type="email" name="email" class="form-control" placeholder="you@example.com" required />
+      </div>
+      <div class="row g-2 mb-3">
+        <div class="col-6">
+          <label class="form-label small fw-semibold">Password (min 6 chars)</label>
+          <input type="password" name="password" class="form-control" minlength="6" required />
+        </div>
+        <div class="col-6">
+          <label class="form-label small fw-semibold">Preferred Language</label>
+          <select name="preferred_language" class="form-select">
+            <option value="en">English</option>
+            <option value="kn">Kannada (ಕನ್ನಡ)</option>
+            <option value="hi">Hindi (हिन्दी)</option>
+            <option value="ta">Tamil (தமிழ்)</option>
+            <option value="te">Telugu (తెలుగు)</option>
+            <option value="ml">Malayalam (മലയാളം)</option>
+            <option value="mr">Marathi (मराठी)</option>
+            <option value="bn">Bengali (বাংলা)</option>
+            <option value="gu">Gujarati (ગુજરાતી)</option>
+            <option value="pa">Punjabi (ਪੰਜਾਬੀ)</option>
+            <option value="ur">Urdu (اردو)</option>
+            <option value="es">Spanish</option>
+            <option value="fr">French</option>
+            <option value="de">German</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">Create Account</button>
+    </form>
+
+    <div class="text-center mt-3 small">
+      Already have an account? <a href="{{ url_for('auth.login') }}" class="text-decoration-none fw-semibold">Sign In</a>
+    </div>
+  </div>
+</main>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}LifePilot AI | Sign In{% endblock %}
+{% block body %}
+<main class="auth-wrapper auth-visual-wrapper">
+  {% include "auth/_atmosphere.html" %}
+  <div class="auth-card auth-visual-card shadow-sm">
+    <div class="text-center mb-4">
+      <div class="brand-badge mx-auto mb-3"><i class="fa-solid fa-compass"></i></div>
+      <h2 class="fw-bold mb-1">LifePilot AI</h2>
+      <p class="text-muted small mb-0">Your Intelligent Personal Life Assistant</p>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for cat, msg in messages %}
+          <div class="alert alert-{{ cat }} py-2 small">{{ msg }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <form method="POST" action="{{ url_for('auth.login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="mb-3">
+        <label for="login-identifier" class="form-label small fw-semibold">Email or Username</label>
+        <input id="login-identifier" type="text" name="email" class="form-control" placeholder="Your email or username" autocomplete="username" required />
+      </div>
+      <div class="mb-3">
+        <label for="login-password" class="form-label small fw-semibold">Password</label>
+        <input id="login-password" type="password" name="password" class="form-control" placeholder="Your password" autocomplete="current-password" required />
+      </div>
+      <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">Sign In</button>
+    </form>
+
+    <div class="d-flex justify-content-between mt-3 small">
+      <a href="{{ url_for('auth.forgot_password') }}" class="text-decoration-none">Forgot password?</a>
+      <a href="{{ url_for('auth.register') }}" class="text-decoration-none fw-semibold">Create account</a>
+    </div>
+  </div>
+</main>
+{% endblock %}
