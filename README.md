@@ -1,3 +1,4 @@
+<<<<<<< https://lifeplanner-6d4n.onrender.com/login >>>>>>
 # LifePilot AI – Your Intelligent Personal Life Assistant
 
 **Course:** BTAM531 – Artificial Intelligence | **Assessment:** CIA-3 (Design & Development of an Intelligent AI Agent)
